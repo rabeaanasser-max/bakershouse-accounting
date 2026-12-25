@@ -218,7 +218,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line-2)}
 .modal-head h3{font-size:16px;font-weight:800}
 .modal-body{padding:18px 20px}
-.modal-foot{display:flex;justify-content:flex-end;gap:9px;padding:14px 20px;border-top:1px solid var(--line-2);background:#FBFCFE;border-radius:0 0 16px 16px}
+.modal-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:9px;padding:14px 20px;border-top:1px solid var(--line-2);background:#FBFCFE;border-radius:0 0 16px 16px}
 .x-btn{border:0;background:transparent;cursor:pointer;color:var(--muted);width:30px;height:30px;border-radius:8px;display:grid;place-items:center}
 .x-btn:hover{background:var(--bg);color:var(--ink)}
 
@@ -442,7 +442,7 @@ var LS_KEY = 'bh_acc_v1';
 var state = {
   accounts: [], suppliers: [], purchases: [], journal: [],
   customers: [], sales: [], expenses: [], assets: [], stockCounts: [],
-  settings: {}, audit: [], cogs: [], branches: [], route: '', cloud: CLOUD, ready: false, db: null
+  settings: {}, audit: [], cogs: [], branches: [], imports: [], route: '', cloud: CLOUD, ready: false, db: null
 };
 var ACTIONS = {};
 
@@ -592,7 +592,8 @@ function lsSave() {
       journal: state.journal, customers: state.customers, sales: state.sales,
       expenses: state.expenses, assets: state.assets, stockCounts: state.stockCounts,
       settings: state.settings, audit: state.audit || [], cogs: state.cogs || [], branches: state.branches || [],
-      stores: state.stores || [], custodies: state.custodies || [], closings: state.closings || []
+      stores: state.stores || [], custodies: state.custodies || [], closings: state.closings || [],
+      imports: state.imports || []
     }));
   } catch (e) { /* التخزين ممتلئ */ }
 }
@@ -1253,6 +1254,9 @@ function viewInvoiceForm() {
     '<p class="sub">' + (draft.editId ? 'التعديل يعكس قيد الفاتورة القديم ويُرحّل قيدًا جديدًا — الأثر بيفضل في الدفتر' : 'تُرحَّل تلقائيًا كقيد مزدوج: المخزون مدين / المورد دائن') + '</p></div></div>' +
     '<div class="head-actions"><span class="chip">رقم الفاتورة: <b style="margin-inline-start:5px">' + nextNo + '</b></span></div></div>';
 
+  /* قراءة الفاتورة من صورة/PDF */
+  h += aiInvoiceCard();
+
   /* بيانات الفاتورة */
   h += '<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>بيانات الفاتورة</h3>' +
     '<span class="hint">المورد الجديد يُضاف تلقائيًا عند الحفظ</span></div><div class="card-body">' +
@@ -1429,6 +1433,16 @@ function viewSettings() {
 '<div class="muted" style="font-size:11.5px;line-height:1.8">المعادلة: (جرد أول المدة + التحويلات + المشتريات) − الهالك − جرد آخر المدة. الناتج = تكلفة الأصناف المباعة.</div>' +
     '<a class="btn btn-sm" href="#/cogs" style="margin-top:12px">' + icon('cart') + ' فتح شاشة تكلفة البضاعة المباعة</a>' +
     '</div></div>' +
+    '<div class="card"><div class="card-head"><h3>قراءة الفواتير بالذكاء الاصطناعي</h3>' +
+    (gkeyGet() ? '<span class="badge ok">المفتاح متسجل على الجهاز</span>' : '<span class="badge warn">مفيش مفتاح</span>') + '</div>' +
+    '<div class="card-body">' +
+    '<div class="field"><label>مفتاح Gemini API</label>' +
+    '<input id="gkey" type="password" placeholder="' + (gkeyGet() ? 'محفوظ — اكتب مفتاح جديد لتغييره' : 'AIza...') + '" autocomplete="off"></div>' +
+    '<div class="muted" style="font-size:11.5px;line-height:1.8;margin-top:8px">بيتخزن على الجهاز ده بس، مش في قاعدة البيانات. صور الفواتير بتروح لـ Google وقت القراءة بس. الإدخال اليدوي ورفع الشيت شغالين عادي من غير مفتاح.</div>' +
+    '<div class="pill-row" style="margin-top:10px">' +
+    '<button class="btn btn-primary btn-sm" data-act="save-gkey">حفظ المفتاح</button>' +
+    (gkeyGet() ? '<button class="btn btn-sm" data-act="clear-gkey">مسح المفتاح</button>' : '') +
+    '</div></div></div>' +
     (function () {
       var sy = state.syncState || (state.cloud ? 'online' : (CLOUD ? 'offline' : 'local'));
       var m = { syncing: ['warn', 'جارٍ الاتصال بقاعدة البيانات…'], online: ['ok', 'متصل بقاعدة البيانات'],
@@ -2654,7 +2668,7 @@ function dedupeKey(kind, o) {
 }
 function isDupKey(kind, key) {
   var coll = kind === 'treasury' ? 'journal' : kind;
-  return state[coll].some(function (x) { return x.dedupe === key; });
+  return state[coll].some(function (x) { return x.dedupe === key && !x.reversed && !x.voided; });
 }
 
 /* ------------------------------ تعريفات الرفع ----------------------------- */
@@ -5176,6 +5190,7 @@ function viewImport(kind) {
       '<div class="pill-row"><button class="btn btn-sm" data-act="im-learn-clear">مسح التعلّم (' + Object.keys(acctMap()).length + ')</button>' +
       '<button class="btn btn-primary" data-act="im-post">' + icon('save') + ' ترحيل</button></div></div></div>';
   }
+  h += uploadHistoryCard(kind);
   return h;
 }
 
@@ -5225,6 +5240,7 @@ ACTIONS['im-post'] = async function () {
   if (blocked) { toast('فيه ' + blocked + ' صف من غير حساب — حدده أو احذفه الأول', true); return; }
   var rate = num(state.settings.taxRate) || 14;
   var done = 0;
+  var batchId = uid('imp'), made = [], batchTotal = 0;
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
     try {
@@ -5240,8 +5256,9 @@ ACTIONS['im-post'] = async function () {
           items: [{ name: r.desc || 'بضاعة (من الشيت)', qty: 1, price: net }],
           discount: 0, taxRate: rate, paid: r.paid, payAccount: state.settings.payAccount, notes: r.desc
         }, true);
-        inv.dedupe = r.key;
+        inv.dedupe = r.key; inv.batchId = batchId;
         if (state.cloud) await put('purchases', inv);
+        made.push({ coll: 'purchases', id: inv.id, sig: batchSig('purchases', inv) }); batchTotal += num(inv.total);
         acctMap()[learnKey('purchases', r.supplier)] = sup.id;
       } else if (kind === 'sales') {
         var cid = '', cname = 'نقدي', meth = r.method;
@@ -5261,14 +5278,16 @@ ACTIONS['im-post'] = async function () {
           items: [{ name: r.desc || 'مبيعات اليوم', qty: 1, price: snet }], discount: 0,
           taxRate: rate, cost: r.cost, notes: r.desc, branchId: r.branchId || ''
         });
-        sale.dedupe = r.key;
+        sale.dedupe = r.key; sale.batchId = batchId;
         if (state.cloud) await put('sales', sale);
+        made.push({ coll: 'sales', id: sale.id, sig: batchSig('sales', sale) }); batchTotal += num(sale.total);
       } else if (kind === 'treasury') {
         var lines = r.dir === 'in'
           ? [{ code: '1101', debit: r.amount, credit: 0 }, { code: r.cls, debit: 0, credit: r.amount }]
           : [{ code: r.cls, debit: r.amount, credit: 0 }, { code: '1101', debit: 0, credit: r.amount }];
         var jv = postEntry({ date: r.date, desc: r.desc || 'حركة من شيت الخزنة', source: 'treasury', lines: lines });
-        jv.dedupe = r.key;
+        jv.dedupe = r.key; jv.batchId = batchId;
+        made.push({ coll: 'journal', id: jv.id, sig: batchSig('treasury', jv) }); batchTotal += num(jv.total);
         learnAcct('treasury', r.desc, r.cls);
       } else if (kind === 'expenses') {
         var no = nextNo('EXP', 'nextExp');
@@ -5280,7 +5299,8 @@ ACTIONS['im-post'] = async function () {
           ? [{ code: r.cls, debit: r.amount, credit: 0 }, { code: '2104', debit: 0, credit: r.amount }]
           : [{ code: r.cls, debit: r.amount, credit: 0 }, { code: r.paidFrom, debit: 0, credit: r.amount }];
         var je = postEntry({ date: r.date, source: 'expense', refId: exp.id, desc: 'مصروف ' + no + ' — ' + (r.desc || accName(r.cls)), lines: el2 });
-        exp.journalId = je.id;
+        exp.journalId = je.id; exp.batchId = batchId; je.batchId = batchId;
+        made.push({ coll: 'expenses', id: exp.id, sig: batchSig('expenses', exp) }); batchTotal += num(exp.amount);
         state.expenses.push(exp);
         if (state.cloud) await put('expenses', exp);
         learnAcct('expenses', r.accountText || r.desc, r.cls);
@@ -5293,7 +5313,8 @@ ACTIONS['im-post'] = async function () {
           date: r.date, source: 'manual', desc: 'شراء أصل ثابت — ' + r.name,
           lines: [{ code: '1201', debit: r.cost, credit: 0 }, { code: r.finance, debit: 0, credit: r.cost }]
         });
-        ast.journalId = aj.id;
+        ast.journalId = aj.id; ast.batchId = batchId; aj.batchId = batchId;
+        made.push({ coll: 'assets', id: ast.id, sig: batchSig('assets', ast) }); batchTotal += num(ast.cost);
         state.assets.push(ast);
         if (state.cloud) await put('assets', ast);
       }
@@ -5302,10 +5323,25 @@ ACTIONS['im-post'] = async function () {
   }
   await persistAll();
   try { await saveSettings(); } catch (e) {}
+  /* تسجيل الرفعة كدفعة واحدة قابلة للتراجع */
+  if (made.length) {
+    var batch = { id: batchId, kind: kind, createdAt: nowIso(), by: curUserName(), count: made.length, total: r2(batchTotal), rows: made };
+    batch.pendingSync = true;
+    try { await putSafe('imports', batch); batch.pendingSync = false; } catch (e) { console.error('[imports]', e); }
+  }
   var back = IMP[kind].back;
   draftImp = null;
   go(back);
-  toast('تم ترحيل ' + done + ' صف — والتصنيفات اتحفظت للاستخدام القادم');
+  if (made.length) {
+    openModal({
+      title: 'تم ترحيل ' + done + ' صف',
+      body: '<div class="note">' + icon('check') + '<div>الرفعة اتسجلت كدفعة واحدة (' + made.length + ' سطر · ' + money(r2(batchTotal)) + ' ج.م) — لو طلع فيها غلط تقدر ترجع عنها كلها من هنا أو من «عمليات الرفع السابقة» في نفس الشاشة.</div></div>',
+      foot: '<button class="btn" data-act="close-modal">تمام</button>' +
+        '<button class="btn btn-danger" data-act="undo-batch" data-id="' + esc(batchId) + '">تراجع عن الرفعة دي</button>'
+    });
+  } else {
+    toast('مفيش صفوف اترحلت');
+  }
 };
 
 /* ==========================================================================
@@ -6346,7 +6382,7 @@ var BRANCH_SEED = [
   { id: 'br-sultan-fest', name: 'فرع السلطان فستيفال', store: 'مخزن فرع السلطان فستيفال' },
   { id: 'br-othaim-lab', name: 'فرع العثيم اللبيني', store: 'مخزن فرع العثيم اللبيني' },
   { id: 'br-othaim-maj', name: 'فرع العثيم المجزر', store: 'مخزن فرع العثيم المجزر' },
-  { id: 'br-othaim-had', name: 'فرع العثيم الحديق', store: 'مخزن فرع العثيم الحديق' },
+  { id: 'br-othaim-had', name: 'فرع العثيم الحدائق', store: 'مخزن فرع العثيم الحدائق' },
   { id: 'br-othaim-zayed', name: 'العثيم زايد', store: 'مخزن العثيم زايد' }
 ];
 var STORE_SEED = [
@@ -6450,6 +6486,332 @@ function seedStructureDemo() {
   push({ id: 'cg-fresh', scope: 'store', storeId: 'st-fresh', month: m, opening: 12000, transfersIn: 0, transfersOut: 0, purchases: 10000, waste: 200, closing: 9800, note: '', createdAt: m + '-31T00:00:00Z' });
 }
 
+/* تصحيح اسم فرع العثيم: «الحديق» ← «الحدائق» (نفس الفرع، مش فرع جديد) */
+function migrateBranchNames() {
+  var changed = 0;
+  (state.branches || []).forEach(function (b) {
+    if (b.id !== 'br-othaim-had') return;
+    if (b.name === 'فرع العثيم الحديق' || b.name === 'العثيم الحديق') { b.name = 'فرع العثيم الحدائق'; changed++; }
+    if (b.storeName === 'مخزن فرع العثيم الحديق') { b.storeName = 'مخزن فرع العثيم الحدائق'; changed++; }
+  });
+  (state.stores || []).forEach(function (st) {
+    if (st.branchId === 'br-othaim-had' && st.name === 'مخزن فرع العثيم الحديق') { st.name = 'مخزن فرع العثيم الحدائق'; changed++; }
+  });
+  return changed > 0;
+}
+async function persistBranchRename() {
+  if (!state.cloud) { lsSave(); return; }
+  var i;
+  for (i = 0; i < (state.branches || []).length; i++) {
+    if (state.branches[i].id === 'br-othaim-had') await put('branches', state.branches[i]);
+  }
+  for (i = 0; i < (state.stores || []).length; i++) {
+    if (state.stores[i].branchId === 'br-othaim-had') await put('stores', state.stores[i]);
+  }
+  lsSave();
+}
+
+/* ==========================================================================
+   (١) قراءة الفواتير من صورة أو PDF — Gemini بمفتاح المستخدم، محفوظ على الجهاز
+   (٢) التراجع عن رفعة كاملة (دفعة) لكل أنواع الرفع
+   ========================================================================== */
+
+/* كتابة آمنة: لو القواعد رافضة الكتابة، الدفعة تفضل في الجهاز لحد ما تتصلح */
+async function putSafe(coll, doc) {
+  try { await put(coll, doc); }
+  catch (e) {
+    console.error('[putSafe]', coll, e);
+    upsert(state[coll], doc);
+    try { lsSave(); } catch (_) {}
+  }
+}
+
+/* ------------------------------ مفتاح Gemini ------------------------------ */
+var GKEY_LS = 'bh_gkey_v1';
+function gkeyGet() { try { return localStorage.getItem(GKEY_LS) || ''; } catch (e) { return ''; } }
+function gkeySet(v) {
+  try { if (v) localStorage.setItem(GKEY_LS, v); else localStorage.removeItem(GKEY_LS); } catch (e) {}
+}
+var aiState = { busy: false, err: '', note: '' };
+
+ACTIONS['save-gkey'] = function () {
+  var inp = $('#gkey');
+  var v = inp ? String(inp.value || '').trim() : '';
+  if (!v) { toast('الصق المفتاح الأول', true); return; }
+  if (v.length < 20) { toast('المفتاح قصير — اتأكد إنه مفتاح Gemini كامل', true); return; }
+  gkeySet(v);
+  render();
+  toast('تم حفظ مفتاح القراءة على الجهاز');
+};
+ACTIONS['clear-gkey'] = function () {
+  gkeySet('');
+  aiState = { busy: false, err: '', note: '' };
+  render();
+  toast('تم مسح المفتاح — القراءة اتقفلت، والإدخال اليدوي شغال عادي');
+};
+
+/* --------------------------- قراءة الفاتورة نفسها -------------------------- */
+function fileToB64(file) {
+  return new Promise(function (res, rej) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var s = String(fr.result || '');
+      var i = s.indexOf(',');
+      res({ mime: file.type || 'application/octet-stream', data: i > -1 ? s.slice(i + 1) : s });
+    };
+    fr.onerror = function () { rej(new Error('مش قادر أقرأ الملف من الجهاز')); };
+    fr.readAsDataURL(file);
+  });
+}
+
+var AI_PROMPT = 'اقرأ فاتورة المورد الموجودة في الصورة أو ملف الـ PDF واستخرج بياناتها. ' +
+  'رجّع JSON فقط بدون أي كلام إضافي بالشكل التالي: ' +
+  '{"supplier_name":"اسم المورد كما هو مكتوب","invoice_no":"رقم فاتورة المورد","invoice_date":"YYYY-MM-DD",' +
+  '"due_date":"YYYY-MM-DD أو فاضي","total":0,"paid":0,"tax_rate":0,"discount":0,' +
+  '"items":[{"name":"اسم الصنف","qty":0,"price":0}]} ' +
+  'قواعد: المبالغ أرقام فقط بدون فواصل ولا عملة. total = إجمالي الفاتورة بعد الضريبة والخصم. ' +
+  'paid = المدفوع إن كان مكتوبًا وإلا 0. tax_rate = نسبة ض.ق.م إن كانت مكتوبة وإلا 0. ' +
+  'التاريخ ميلادي. لو الأصناف غير مقروءة سيبه مصفوفة فاضية. متخترعش أي قيمة مش مكتوبة في الفاتورة.';
+
+async function geminiReadInvoice(file) {
+  var key = gkeyGet();
+  if (!key) throw new Error('مفيش مفتاح Gemini — ضيفه من الإعدادات ← قراءة الفواتير');
+  var f = await fileToB64(file);
+  var body = {
+    contents: [{ parts: [{ text: AI_PROMPT }, { inline_data: { mime_type: f.mime, data: f.data } }] }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json' }
+  };
+  var models = ['gemini-2.0-flash', 'gemini-1.5-flash'];
+  var lastErr = null;
+  for (var i = 0; i < models.length; i++) {
+    try {
+      var r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] +
+        ':generateContent?key=' + encodeURIComponent(key), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      var j = await r.json().catch(function () { return null; });
+      if (!r.ok) {
+        var em = (j && j.error && j.error.message) || ('HTTP ' + r.status);
+        lastErr = new Error(em);
+        if (r.status === 400 || r.status === 403 || r.status === 404) continue;
+        throw lastErr;
+      }
+      var txt = '';
+      try { txt = (j.candidates[0].content.parts || []).map(function (p) { return p.text || ''; }).join(''); } catch (e) {}
+      txt = String(txt || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+      if (!txt) throw new Error('القراءة رجعت فاضية');
+      return JSON.parse(txt);
+    } catch (e) {
+      lastErr = e;
+      if (/API key|permission|not found|not supported/i.test(String(e && e.message))) continue;
+      if (e instanceof SyntaxError) throw new Error('القراءة رجعت بصيغة غير مفهومة — جرّب صورة أوضح');
+    }
+  }
+  throw lastErr || new Error('فشلت قراءة الفاتورة');
+}
+
+/* تعبئة مسودة الفاتورة من نتيجة القراءة — للمراجعة فقط، مفيش حفظ تلقائي */
+function applyInvoiceAI(d) {
+  if (!draft) draft = newDraft();
+  var out = [];
+  var sname = String(d.supplier_name || '').trim();
+  if (sname) { draft.supplierName = sname; out.push('المورد: ' + sname); }
+  if (d.invoice_no) { draft.supplierInvNo = String(d.invoice_no).trim(); out.push('رقم الفاتورة: ' + draft.supplierInvNo); }
+  var dt = normDate(String(d.invoice_date || ''));
+  if (dt) { draft.date = dt; out.push('التاريخ: ' + fmtDateShort(dt)); }
+  var dd = normDate(String(d.due_date || ''));
+  if (dd) draft.dueDate = dd;
+  var rate = num(d.tax_rate);
+  if (rate > 0 && rate < 40) { draft.taxRate = rate; }
+  var disc = num(d.discount);
+  if (disc > 0) draft.discount = disc;
+  var total = num(d.total);
+  if (total > 0) {
+    var rt = num(draft.taxRate) || 0;
+    var net = r2(total / (1 + rt / 100));
+    var items = (d.items || []).filter(function (x) { return x && (String(x.name || '').trim() || num(x.qty)); })
+      .map(function (x) { return { name: String(x.name || '').trim() || 'بضاعة', qty: num(x.qty) || 1, price: r2(num(x.price)) }; });
+    var itemsSum = r2(sum(items, function (x) { return num(x.qty) * num(x.price); }));
+    if (items.length && Math.abs(itemsSum - r2(net + num(draft.discount))) <= Math.max(2, r2(total) * 0.02)) {
+      draft.items = items;
+      out.push('الأصناف: ' + items.length + ' صنف');
+    } else {
+      draft.items = [{ name: 'بضاعة (من الفاتورة)', qty: 1, price: net }];
+      out.push('إجمالي الفاتورة: ' + money(total) + ' ج.م');
+    }
+    out.push('الضريبة: ' + (num(draft.taxRate) || 0) + '%');
+  }
+  var paid = num(d.paid);
+  if (paid > 0) { draft.paid = paid; out.push('المدفوع: ' + money(paid) + ' ج.م'); }
+  return out.length ? 'اتقرأ من الفاتورة — ' + out.join(' · ') : 'الفاتورة اتقرأت بس مفيش حقول واضحة — كمّل يدوي';
+}
+
+function aiInvoiceCard() {
+  var hasKey = !!gkeyGet();
+  var h = '<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>قراءة الفاتورة من صورة أو PDF</h3>' +
+    (hasKey ? '<span class="badge ok">مفتاح Gemini متسجل على الجهاز</span>' : '<span class="badge warn">محتاج مفتاح Gemini</span>') +
+    '</div><div class="card-body">';
+  if (!hasKey) {
+    h += '<div class="note warn">' + icon('alert') + '<div>لو عايز التطبيق يقرأ اسم المورد وباقي البيانات من صورة الفاتورة، حط مفتاح Gemini من ' +
+      '<b>الإعدادات ← قراءة الفواتير بالذكاء الاصطناعي</b>. الإدخال اليدوي ورفع الشيت شغالين عادي من غير مفتاح.</div></div>' +
+      '<a class="btn btn-sm" href="#/settings" style="margin-top:10px">فتح الإعدادات</a>';
+  } else {
+    h += '<div class="note">' + icon('info') + '<div>ارفع صورة الفاتورة أو ملف PDF، والتطبيق يقرأ <b>اسم المورد</b> ورقم الفاتورة والتاريخ والإجمالي والمدفوع والأصناف ويعبّيها هنا للمراجعة. ' +
+      'مفيش حفظ تلقائي — لازم تضغط «حفظ الفاتورة» بنفسك. الصورة بتروح لـ Google وقت القراءة بس.</div></div>' +
+      '<div class="pill-row" style="margin-top:12px">' +
+      '<label class="btn btn-primary" style="margin:0">' + icon('clip') + ' رفع صورة / PDF' +
+      '<input type="file" accept="image/*,application/pdf" id="ai-file" style="display:none"></label>' +
+      (aiState.busy ? '<span class="badge warn">بيقرأ الفاتورة…</span>' : '') +
+      '</div>';
+  }
+  if (aiState.err) h += '<div class="note warn" style="margin-top:10px">' + icon('alert') + '<div>' + esc(aiState.err) + '</div></div>';
+  if (aiState.note) h += '<div class="note" style="margin-top:10px">' + icon('check') + '<div>' + esc(aiState.note) + '</div></div>';
+  h += '</div></div>';
+  return h;
+}
+
+document.addEventListener('change', async function (e) {
+  var t = e.target;
+  if (t.id !== 'ai-file' || !t.files || !t.files[0]) return;
+  var file = t.files[0];
+  if (file.size > 15 * 1024 * 1024) {
+    aiState = { busy: false, err: 'الملف أكبر من 15 ميجا — صوّر الفاتورة بجودة أقل أو اقصّها', note: '' };
+    render(); return;
+  }
+  aiState = { busy: true, err: '', note: '' };
+  render();
+  try {
+    var d = await geminiReadInvoice(file);
+    aiState.busy = false;
+    aiState.note = applyInvoiceAI(d);
+    render();
+    toast('تمت قراءة الفاتورة — راجع البيانات قبل الحفظ');
+  } catch (err) {
+    aiState = { busy: false, err: 'تعذر قراءة الفاتورة: ' + ((err && err.message) || err) + ' — تقدر تكمّل بالإدخال اليدوي عادي', note: '' };
+    render();
+  }
+});
+
+/* ==========================================================================
+   التراجع عن رفعة كاملة
+   ========================================================================== */
+var IMP_LABEL = { purchases: 'فواتير الشراء', sales: 'المبيعات', treasury: 'شيت الخزنة', expenses: 'المصروفات', assets: 'الأصول الثابتة' };
+
+function fmtStamp(iso) {
+  if (!iso) return '—';
+  try {
+    var d = new Date(iso);
+    return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' — ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  } catch (e) { return String(iso); }
+}
+
+/* بصمة السطر وقت الترحيل — عشان نعرف لو اتعدل بعد الرفع */
+function batchSig(kind, doc) {
+  if (!doc) return '';
+  if (kind === 'treasury') return [doc.date, doc.total, (doc.lines || []).map(function (l) { return l.code + ':' + l.debit + ':' + l.credit; }).join('|')].join('#');
+  if (kind === 'purchases') return [doc.date, doc.supplierName, doc.supplierInvNo || '', doc.total, doc.paid].join('#');
+  if (kind === 'sales') return [doc.date, doc.customerName, doc.total, doc.cost].join('#');
+  if (kind === 'expenses') return [doc.date, doc.accountCode, doc.amount, doc.paidFrom].join('#');
+  if (kind === 'assets') return [doc.date, doc.name, doc.cost].join('#');
+  return [doc.date, doc.total].join('#');
+}
+
+function batchFind(id) {
+  return (state.imports || []).filter(function (b) { return b.id === id; })[0];
+}
+function batchLiveRow(b, r) {
+  var doc = (state[r.coll] || []).filter(function (x) { return x.id === r.id; })[0];
+  if (!doc) return { doc: null, state: 'gone' };
+  if (doc.voided || doc.reversed) return { doc: doc, state: 'done' };
+  if (batchSig(b.kind, doc) !== r.sig) return { doc: doc, state: 'edited' };
+  return { doc: doc, state: 'live' };
+}
+
+function uploadHistoryCard(kind) {
+  var list = (state.imports || []).filter(function (b) { return b.kind === kind; })
+    .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }).slice(0, 8);
+  if (!list.length) return '';
+  var h = '<div class="card" style="margin-top:14px"><div class="card-head"><h3>عمليات الرفع السابقة</h3>' +
+    '<span class="hint">ترجع عن رفعة كاملة بضغطة واحدة</span></div><div class="card-body tight"><div class="table-wrap">' +
+    '<table class="tbl mini"><thead><tr><th style="width:88px"></th><th style="width:160px">وقت الرفع</th>' +
+    '<th style="width:74px">السطور</th><th class="num" style="width:120px">الإجمالي</th><th style="width:120px">الحالة</th></tr></thead><tbody>';
+  list.forEach(function (b) {
+    var live = (b.rows || []).filter(function (r) { return batchLiveRow(b, r).state === 'live'; }).length;
+    h += '<tr><td>' + (b.undoneAt || !live ? '' :
+        '<button class="btn btn-sm btn-danger" data-act="undo-batch" data-id="' + esc(b.id) + '">تراجع</button>') + '</td>' +
+      '<td class="muted">' + esc(fmtStamp(b.createdAt)) + '</td>' +
+      '<td>' + (b.count || 0) + '</td>' +
+      '<td class="num end">' + money(b.total || 0) + '</td>' +
+      '<td>' + (b.undoneAt
+        ? '<span class="badge warn">اترجع (' + (b.undoneCount || 0) + ')</span>'
+        : '<span class="badge ok">مرحّل</span>') + '</td></tr>';
+  });
+  h += '</tbody></table></div></div></div>';
+  return h;
+}
+
+ACTIONS['undo-batch'] = function (el) {
+  var b = batchFind(el.getAttribute('data-id'));
+  if (!b) return;
+  var live = [], edited = [], done = 0;
+  (b.rows || []).forEach(function (r) {
+    var st = batchLiveRow(b, r);
+    if (st.state === 'live') live.push(r);
+    else if (st.state === 'edited') edited.push({ r: r, doc: st.doc });
+    else done++;
+  });
+  if (!live.length && !edited.length) { toast('مفيش سطور قابلة للتراجع في الرفعة دي', true); return; }
+  var label = IMP_LABEL[b.kind] || b.kind;
+  var body = '<div class="note warn">' + icon('alert') + '<div>' +
+    '<b>النوع:</b> ' + esc(label) + ' · <b>وقت الرفع:</b> ' + esc(fmtStamp(b.createdAt)) + '<br>' +
+    '<b>اللي هيتم التراجع عنه:</b> ' + (live.length + edited.length) + ' سطر' + (b.total ? ' · إجمالي ' + money(b.total) + ' ج.م' : '') + '<br>' +
+    'هيتعمل <b>قيد عكسي</b> لكل سطر — مفيش أي مسح من دفتر اليومية، والأثر بيفضل.' +
+    (done ? '<br>سطور اترجعت قبل كده: ' + done + ' (هتتخطى).' : '') +
+    '<br>الموردين/العملاء اللي اتعملوا تلقائيًا من الرفع <b>هيفضلوا موجودين</b> في شاشة الموردين — مش هيتمسحوا.' +
+    '</div></div>';
+  if (edited.length) {
+    body += '<div class="note warn" style="margin-top:10px">' + icon('alert') + '<div>' +
+      '<b>' + edited.length + ' سطر اتعدل بعد الرفع</b> — مش هعكسه من غير ما تقرر:<br>' +
+      edited.slice(0, 6).map(function (x, i) {
+        var nm = x.doc.supplierName || x.doc.name || x.doc.desc || x.doc.accountCode || x.doc.customerName || ('سطر ' + (i + 1));
+        return (i + 1) + ') ' + esc(String(nm).slice(0, 40));
+      }).join('<br>') + (edited.length > 6 ? '<br>…' : '') +
+      '</div></div>';
+  }
+  var foot = '<button class="btn btn-sm" data-act="close-modal">إلغاء</button>';
+  if (edited.length) {
+    foot += '<button class="btn btn-sm btn-danger" data-act="do-undo-batch" data-id="' + esc(b.id) + '" data-mode="untouched">ارجع غير المعدّلة (' + live.length + ')</button>' +
+      '<button class="btn btn-sm btn-danger" data-act="do-undo-batch" data-id="' + esc(b.id) + '" data-mode="all">ارجع الكل (' + (live.length + edited.length) + ')</button>';
+  } else {
+    foot += '<button class="btn btn-sm btn-danger" data-act="do-undo-batch" data-id="' + esc(b.id) + '" data-mode="all">تأكيد التراجع (' + live.length + ' سطر)</button>';
+  }
+  openModal({ title: 'تراجع عن رفع ' + label, body: body, foot: foot });
+};
+
+ACTIONS['do-undo-batch'] = async function (el) {
+  var b = batchFind(el.getAttribute('data-id'));
+  var mode = el.getAttribute('data-mode') || 'all';
+  closeModal();
+  if (!b) return;
+  var n = 0, fail = 0;
+  for (var i = 0; i < (b.rows || []).length; i++) {
+    var r = b.rows[i];
+    var st = batchLiveRow(b, r);
+    if (st.state !== 'live' && st.state !== 'edited') continue;
+    if (mode === 'untouched' && st.state === 'edited') continue;
+    try {
+      if (r.coll === 'journal') reverseEntry(r.id, 'تراجع عن رفع ' + (IMP_LABEL[b.kind] || b.kind));
+      else await voidDoc(r.coll, st.doc, 'تراجع عن رفع ' + (IMP_LABEL[b.kind] || b.kind));
+      n++;
+    } catch (e) { console.error('[undo]', e); fail++; }
+  }
+  b.undoneAt = nowIso(); b.undoneBy = curUserName(); b.undoneCount = n; b.undoneMode = mode;
+  await putSafe('imports', b);
+  await persistAll();
+  render();
+  toast('تم التراجع عن ' + n + ' سطر' + (fail ? ' — فشل ' + fail + ' (راجع دفتر اليومية)' : ''));
+};
+
 /* --------------------------------- التوجيه -------------------------------- */
 var filters = { suppliers: '', purchases: '', status: '', customers: '', sales: '', method: '' };
 var pendingFocus = null;
@@ -6501,7 +6863,7 @@ function render() {
   else v = viewDashboard();
   $('#view').innerHTML = v;
   var main = $('.main'); if (main) main.scrollTop = 0;
-  $('#sidebar').classList.remove('open'); $('#sidebar').style.transform = '';
+  var sbx0 = $('#sidebar'); if (sbx0) { sbx0.classList.remove('open'); sbx0.style.transform = ''; }
   if (pendingFocus) {
     var el = $('#' + pendingFocus);
     if (el) { el.focus(); var val = el.value; el.value = ''; el.value = val; }
@@ -6511,13 +6873,24 @@ function render() {
 
 /* -------------------------------- الأحداث --------------------------------- */
 document.addEventListener('click', function (e) {
+  /* قفل الدرج لما المستخدم يدوس بره — على الموبايل */
+  var sbxOut = $('#sidebar');
+  if (sbxOut && sbxOut.classList.contains('open') && !e.target.closest('#sidebar') && !e.target.closest('[data-act="toggle-nav"]')) {
+    sbxOut.classList.remove('open'); sbxOut.style.transform = '';
+  }
   var el = e.target.closest ? e.target.closest('[data-act]') : null;
   if (!el) return;
   var act = el.getAttribute('data-act');
   var id = el.getAttribute('data-id');
   if (ACTIONS[act]) { ACTIONS[act](el); return; }
 
-  if (act === 'toggle-nav') { var sbx = $('#sidebar'); var onx = sbx.classList.toggle('open'); sbx.style.transform = onx ? 'translateX(0)' : ''; return; }
+  if (act === 'toggle-nav') {
+    var sbx = $('#sidebar'); if (!sbx) return;
+    var onx = sbx.classList.toggle('open');
+    /* inline transform كضمانة إضافية — قواعد الاتجاه [dir] بتتغلب على .open في بعض المتصفحات */
+    sbx.style.transform = onx ? 'translateX(0)' : '';
+    return;
+  }
   if (act === 'print') { window.print(); return; }
   if (act === 'close-modal') { closeModal(); return; }
   if (act === 'overlay') { if (e.target === el) closeModal(); return; }
@@ -6771,6 +7144,7 @@ async function boot() {
   /* ١) رسم فوري من البيانات المحفوظة على الجهاز (أو بداية نظيفة) — الشاشة تظهر على طول */
   var saved0 = lsLoad();
   if (saved0 && saved0.accounts && saved0.accounts.length) applySaved(saved0); else startClean();
+  if (typeof migrateBranchNames === 'function') { try { migrateBranchNames(); } catch (e) {} }
   state.ready = true;
   render();
   window.addEventListener('hashchange', render);
@@ -6821,7 +7195,7 @@ async function syncCloud() {
     });
     if (!applied) throw (new Error('no collection could be read from the server'));
     state.partialSync = failed;
-    var extras = ['cogs', 'branches', 'stores', 'custodies', 'closings'];
+    var extras = ['cogs', 'branches', 'stores', 'custodies', 'closings', 'imports'];
     var res2 = await Promise.all(extras.map(function (c) {
       return withTimeout(state.db.collection(c).get(), 8000, c).then(function (snap) {
         return { c: c, snap: snap };
@@ -6833,7 +7207,7 @@ async function syncCloud() {
     res2.forEach(function (r) {
       if (!r.snap) return;
       if (r.snap.metadata && r.snap.metadata.fromCache && r.snap.size === 0) return;
-      if (r.snap.size || r.c === 'cogs' || r.c === 'branches') {
+      if (r.snap.size || r.c === 'cogs' || r.c === 'branches' || r.c === 'imports') {
         state[r.c] = r.snap.docs.map(function (x) { var o = x.data(); o.id = x.id; return o; });
       }
     });
@@ -6849,6 +7223,16 @@ async function syncCloud() {
       catch (e) { console.warn('[sync] seed failed', e && (e.code || e.message)); }
     } else if (!ss.exists) {
       try { await withTimeout(saveSettings(), 8000, 'settings-write'); } catch (e) {}
+    }
+    /* رفعات اتسجلت محليًا وقت ما القواعد كانت رافضة — نرفعها دلوقتي */
+    if ((state.imports || []).some(function (b) { return b.pendingSync; })) {
+      for (var bi = 0; bi < state.imports.length; bi++) {
+        if (!state.imports[bi].pendingSync) continue;
+        try { await put('imports', state.imports[bi]); state.imports[bi].pendingSync = false; } catch (e) {}
+      }
+    }
+    if (typeof migrateBranchNames === 'function' && migrateBranchNames()) {
+      try { await withTimeout(persistBranchRename(), 8000, 'branch-rename'); } catch (e) {}
     }
     state.syncState = 'online'; state.syncError = '';
     try { lsSave(); } catch (e) {}
@@ -6914,6 +7298,7 @@ function applySaved(s) {
   state.stores = s.stores || [];
   state.custodies = s.custodies || [];
   state.closings = s.closings || [];
+  state.imports = s.imports || [];
   if (typeof ensureStores === 'function') ensureStores();
   if (typeof ensureCustodyAccount === 'function') ensureCustodyAccount();
 }
