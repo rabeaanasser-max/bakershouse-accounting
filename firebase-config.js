@@ -1,18 +1,16 @@
 /* ==========================================================================
    إعدادات الاتصال بقاعدة البيانات — نظام حسابات بكري هاوس
    --------------------------------------------------------------------------
-   الآن التطبيق يعمل "نسخة تجريبية": البيانات تُحفظ على الجهاز فقط.
-   لما تجهّز مشروع Firebase الجديد (مشروع منفصل عن مشروع الحضور)،
-   الصق القيم الستة من Project settings ← Your apps ← SDK setup and configuration
-   بدل كلمة PASTE_HERE، وارفع الملف. بعدها يتحول التطبيق تلقائيًا لقاعدة بيانات.
+   مشروع Firebase: bakeryhouse-accounting (منفصل تمامًا عن مشروع الحضور)
+   أول ما الملف ده يترفع، التطبيق بيشتغل بقاعدة البيانات تلقائيًا.
    ========================================================================== */
 window.BAKERY_CONFIG = {
   firebase: {
-    apiKey: "PASTE_HERE",
-    authDomain: "PASTE_HERE.firebaseapp.com",
-    projectId: "PASTE_HERE",
-    storageBucket: "PASTE_HERE.appspot.com",
-    messagingSenderId: "PASTE_HERE",
-    appId: "PASTE_HERE"
+    apiKey: "AIzaSyD5u9AcjhgxFhi5xY8HSvc-iX_kibF-Uvw",
+    authDomain: "bakeryhouse-accounting.firebaseapp.com",
+    projectId: "bakeryhouse-accounting",
+    storageBucket: "bakeryhouse-accounting.firebasestorage.app",
+    messagingSenderId: "1079993207726",
+    appId: "1:1079993207726:web:0e54305fb437ace64c963f"
   }
 };
