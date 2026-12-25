@@ -394,7 +394,6 @@ body.locked .main{height:100vh;display:flex;align-items:center;justify-content:c
     </div>
     <div class="topbar-spacer"></div>
     <div class="chip date" id="top-date"></div>
-    <div class="chip demo" id="mode-chip"><span class="dot"></span><span>نسخة تجريبية</span></div>
     <div class="user-wrap" id="top-user"></div>
   </header>
 
@@ -1429,7 +1428,7 @@ function viewSettings() {
     '<a class="btn btn-sm" href="#/cogs" style="margin-top:12px">' + icon('cart') + ' فتح شاشة تكلفة البضاعة المباعة</a>' +
     '</div></div>' +
     '<div class="card"><div class="card-head"><h3>حالة النظام</h3>' +
-    '<span class="badge ' + (state.cloud ? 'ok' : 'warn') + '">' + (state.cloud ? 'متصل بقاعدة البيانات' : 'نسخة تجريبية') + '</span></div>' +
+    '<span class="badge ' + (state.cloud ? 'ok' : 'warn') + '">' + (state.cloud ? 'متصل بقاعدة البيانات' : 'تخزين محلي') + '</span></div>' +
     '<div class="card-body">' +
     '<div class="inv-total"><span>وضع التشغيل</span><b>' + (state.cloud ? 'Firebase' : 'بيانات محلية على الجهاز') + '</b></div>' +
     '<div class="inv-total"><span>الحسابات</span><b>' + postableAccounts().length + '</b></div>' +
@@ -1437,7 +1436,7 @@ function viewSettings() {
     '<div class="inv-total"><span>الفواتير</span><b>' + state.purchases.length + '</b></div>' +
     '<div class="inv-total"><span>القيود</span><b>' + state.journal.length + '</b></div>' +
     (state.cloud ? '' : '<div class="note warn" style="margin-top:12px">' + icon('alert') +
-      '<div>النسخة التجريبية تحفظ البيانات على هذا الجهاز فقط. عند ربط مشروع Firebase تتحول البيانات لقاعدة مشتركة بين اللابتوب والموبايل.</div></div>') +
+      '<div>البيانات محفوظة على هذا الجهاز فقط. عند ربط مشروع Firebase تتحول لقاعدة مشتركة بين اللابتوب والموبايل.</div></div>') +
     '</div></div>';
   h += '<div class="card" style="margin-top:14px"><div class="card-head"><h3>الإفصاحات</h3><span class="hint">تظهر في إيضاحات القوائم المالية</span></div><div class="card-body">' +
     '<div class="form-grid">' +
@@ -1451,7 +1450,7 @@ function viewSettings() {
   if (!state.cloud) {
     h += '<div class="card" style="margin-top:14px"><div class="card-head"><h3>بيانات التجربة</h3>' +
       '<span class="hint">تُستخدم لمعاينة الشاشات</span></div><div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap">' +
-      '<button class="btn" data-act="reset-demo">' + icon('refresh') + ' إعادة بيانات التجربة</button>' +
+      '' +
       '<button class="btn btn-danger" data-act="clear-demo">' + icon('trash') + ' مسح كل البيانات والبدء فارغًا</button>' +
       '</div></div>';
   }
@@ -6744,6 +6743,17 @@ function seedAccountsOnly() {
   state.accounts = COA_SEED.map(function (a) { return Object.assign({ id: a.code, opening: 0, active: true }, a); });
   state.settings = defaultSettings();
 }
+/* بداية نظيفة: شجرة الحسابات + هيكل الفروع والمخازن الحقيقي، بدون أي بيانات تجريبية */
+function startClean() {
+  seedAccountsOnly();
+  state.settings.mode = CLOUD ? 'cloud' : 'live';
+  if (typeof ensureBranches === 'function') ensureBranches();
+  if (typeof ensureStores === 'function') ensureStores();
+  state.customers = []; state.sales = []; state.suppliers = []; state.purchases = [];
+  state.expenses = []; state.assets = []; state.stockCounts = []; state.cogs = [];
+  state.custodies = []; state.closings = []; state.journal = []; state.audit = [];
+  try { lsSave(); } catch (e) {}
+}
 
 
 async function boot() {
@@ -6772,18 +6782,20 @@ async function boot() {
       state.settings = ss.exists ? ss.data() : defaultSettings();
       if (!state.accounts.length) { seedAccountsOnly(); await saveSettings(); }
       var chip = $('#mode-chip');
-      chip.className = 'chip cloud';
-      chip.innerHTML = '<span class="dot" style="width:7px;height:7px;border-radius:50%;background:#16A34A"></span><span>متصل بقاعدة البيانات</span>';
+      if (chip) {
+        chip.className = 'chip cloud';
+        chip.innerHTML = '<span class="dot" style="width:7px;height:7px;border-radius:50%;background:#16A34A"></span><span>متصل بقاعدة البيانات</span>';
+      }
     } catch (err) {
       state.cloud = false;
       console.error(err);
       var saved = lsLoad();
-      if (saved && saved.accounts && saved.accounts.length) applySaved(saved); else seedDemo();
+      if (saved && saved.accounts && saved.accounts.length) applySaved(saved); else startClean();
       toast('تعذر الاتصال بقاعدة البيانات — تم التشغيل بالبيانات المحلية', true);
     }
   } else {
     var saved2 = lsLoad();
-    if (saved2 && saved2.accounts && saved2.accounts.length) applySaved(saved2); else seedDemo();
+    if (saved2 && saved2.accounts && saved2.accounts.length) applySaved(saved2); else startClean();
   }
   state.ready = true;
   render();
